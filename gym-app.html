@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gym Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+  --bg: #f0f4f8; --card: #fff; --border: #e2e8f0;
+  --text: #1a202c; --muted: #64748b;
+  --accent: #3b82f6; --accent-light: #eff6ff;
+  --success: #10b981; --danger: #ef4444;
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+  --shadow-hover: 0 4px 12px rgba(0,0,0,0.10);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter','Segoe UI',system-ui,sans-serif; }
+body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ── NAV ── */
+nav {
+  background: var(--card); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 1.5rem; height: 56px; position: sticky; top: 0; z-index: 100;
+  box-shadow: var(--shadow);
+}
+.nav-brand { font-weight: 700; font-size: 1rem; letter-spacing: -0.02em; }
+.nav-tabs { display: flex; gap: 0; }
+.nav-tab {
+  padding: 0 1rem; height: 56px; border: none; background: none;
+  color: var(--muted); font-size: 0.875rem; cursor: pointer;
+  border-bottom: 2px solid transparent; font-weight: 500; transition: color 0.15s;
+}
+.nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.nav-tab:hover:not(.active) { color: var(--text); }
+.nav-right { display: flex; align-items: center; gap: 0.75rem; }
+.nav-user { font-size: 0.78rem; color: var(--muted); }
+.btn-sm {
+  padding: 0.35rem 0.85rem; border-radius: 0.4rem; font-size: 0.78rem;
+  cursor: pointer; border: 1px solid var(--border); background: var(--card);
+  color: var(--muted); font-weight: 500; transition: background 0.15s;
+}
+.btn-sm:hover { background: var(--bg); }
+
+/* ── PAGES ── */
+.page { display: none; padding: 2rem 1.5rem; max-width: 1280px; margin: 0 auto; }
+.page.active { display: block; }
+
+/* ── AUTH ── */
+#page-auth {
+  display: flex; align-items: center; justify-content: center;
+  min-height: calc(100vh - 56px);
+}
+.auth-box {
+  background: var(--card); border: 1px solid var(--border); border-radius: 1rem;
+  padding: 2.5rem; width: 100%; max-width: 380px; box-shadow: var(--shadow);
+}
+.auth-box h2 { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.25rem; }
+.auth-box p { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+.auth-toggle { font-size: 0.82rem; color: var(--muted); margin-top: 1rem; text-align: center; }
+.auth-toggle a { color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+/* ── FORMS ── */
+.field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
+.field label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.field input, .field select, .field textarea {
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  padding: 0.6rem 0.85rem; border-radius: 0.5rem; font-size: 0.875rem; outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s; width: 100%;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+}
+.btn {
+  width: 100%; padding: 0.7rem 1rem; border-radius: 0.5rem; border: none;
+  background: var(--accent); color: #fff; font-size: 0.875rem; font-weight: 600;
+  cursor: pointer; transition: opacity 0.15s;
+}
+.btn:hover { opacity: 0.88; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-outline {
+  background: var(--card); color: var(--accent); border: 1px solid var(--accent);
+}
+.btn-danger { background: var(--danger); }
+
+/* ── LOG WORKOUT ── */
+.log-layout { display: grid; gap: 1.5rem; }
+@media (min-width: 768px) { .log-layout { grid-template-columns: 380px 1fr; } }
+
+.card { background: var(--card); border-radius: 0.75rem; padding: 1.5rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.card-title {
+  font-size: 0.8rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--muted); margin-bottom: 1.25rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.card-title::before {
+  content: ''; display: inline-block; width: 3px; height: 14px;
+  background: var(--accent); border-radius: 2px; flex-shrink: 0;
+}
+
+.sets-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.set-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 0.5rem;
+  font-size: 0.875rem; background: var(--bg);
+}
+.set-item-left { display: flex; flex-direction: column; gap: 0.15rem; }
+.set-item-exercise { font-weight: 600; }
+.set-item-detail { color: var(--muted); font-size: 0.78rem; }
+.set-item-right { display: flex; align-items: center; gap: 0.5rem; }
+.badge {
+  padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+  background: var(--accent-light); color: var(--accent);
+}
+.btn-icon {
+  border: none; background: none; cursor: pointer; color: var(--danger);
+  font-size: 1rem; padding: 0.25rem; border-radius: 0.25rem;
+  transition: background 0.15s;
+}
+.btn-icon:hover { background: #fef2f2; }
+
+.inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.inline-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+
+/* ── HISTORY TABLE ── */
+.filters-bar { display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: flex-end; }
+.filters-bar .field { margin-bottom: 0; min-width: 180px; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th {
+  padding: 0.75rem 1rem; color: var(--muted); font-size: 0.72rem;
+  text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;
+  border-bottom: 2px solid var(--border); background: var(--bg); white-space: nowrap;
+}
+td { padding: 0.85rem 1rem; font-size: 0.875rem; border-bottom: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--accent-light); }
+.empty-state { text-align: center; padding: 3rem; color: var(--muted); font-size: 0.875rem; }
+
+/* ── DASHBOARD ── */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.kpi-card {
+  background: var(--card); border-radius: 0.75rem; padding: 1.25rem 1.5rem;
+  box-shadow: var(--shadow); border: 1px solid var(--border);
+}
+.kpi-title { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.kpi-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 0.25rem 0; }
+.kpi-sub { font-size: 0.72rem; color: var(--muted); }
+.trend-up { color: var(--success); }
+.trend-down { color: var(--danger); }
+.trend-neutral { color: var(--muted); }
+
+.dash-grid { display: grid; gap: 1.5rem; margin-bottom: 1.5rem; }
+@media (min-width: 900px) {
+  .dash-grid-main { grid-template-columns: 2fr 1fr; }
+  .dash-grid-2 { grid-template-columns: 1fr 1fr; }
+}
+.chart-wrap { position: relative; width: 100%; height: 280px; }
+.chart-wrap-tall { position: relative; width: 100%; height: 420px; }
+
+.stats-list { display: flex; flex-direction: column; }
+.stat-row { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0; border-bottom: 1px solid var(--border); }
+.stat-row:last-child { border-bottom: none; }
+.stat-label { color: var(--muted); font-size: 0.85rem; }
+.stat-value { font-weight: 700; font-size: 0.95rem; }
+
+/* ── FEEDBACK ── */
+.toast {
+  position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 999;
+  background: var(--text); color: #fff; padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem; font-size: 0.875rem; box-shadow: var(--shadow-hover);
+  transform: translateY(8px); opacity: 0; transition: all 0.25s;
+  pointer-events: none;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+
+.spinner {
+  width: 32px; height: 32px; border: 3px solid rgba(59,130,246,0.15);
+  border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite;
+  margin: 3rem auto; display: block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── MOBILE ── */
+@media (max-width: 600px) {
+  nav { padding: 0 1rem; }
+  .nav-brand { display: none; }
+  .nav-tab { padding: 0 0.6rem; font-size: 0.78rem; }
+  .page { padding: 1rem; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="nav-brand">💪 Gym Tracker</span>
+  <div class="nav-tabs" id="nav-tabs" style="display:none;">
+    <button class="nav-tab active" onclick="showPage('log')">Registrar</button>
+    <button class="nav-tab" onclick="showPage('history')">Historial</button>
+    <button class="nav-tab" onclick="showPage('dashboard')">Dashboard</button>
+  </div>
+  <div class="nav-right">
+    <span class="nav-user" id="nav-user"></span>
+    <button class="btn-sm" id="btn-logout" style="display:none;" onclick="logout()">Salir</button>
+  </div>
+</nav>
+
+<!-- AUTH -->
+<div id="page-auth" class="page active">
+  <div class="auth-box">
+    <h2 id="auth-title">Iniciar sesión</h2>
+    <p id="auth-subtitle">Accede a tu historial y progreso</p>
+    <div class="field" id="field-name" style="display:none;">
+      <label>Nombre</label>
+      <input type="text" id="auth-name" placeholder="Tu nombre">
+    </div>
+    <div class="field">
+      <label>Email</label>
+      <input type="email" id="auth-email" placeholder="tu@email.com">
+    </div>
+    <div class="field">
+      <label>Contraseña</label>
+      <input type="password" id="auth-password" placeholder="Mínimo 6 caracteres">
+    </div>
+    <button class="btn" id="auth-btn" onclick="authSubmit()">Entrar</button>
+    <div class="auth-toggle">
+      <span id="auth-toggle-text">¿No tienes cuenta?</span>
+      <a onclick="toggleAuth()">Regístrate</a>
+    </div>
+  </div>
+</div>
+
+<!-- LOG WORKOUT -->
+<div id="page-log" class="page">
+  <div class="log-layout">
+    <!-- Form -->
+    <div>
+      <div class="card">
+        <div class="card-title">Añadir Serie</div>
+        <div class="field">
+          <label>Grupo Muscular</label>
+          <select id="log-grupo" onchange="filterEjercicios()">
+            <option value="">Selecciona grupo…</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Ejercicio</label>
+          <select id="log-ejercicio">
+            <option value="">Selecciona ejercicio…</option>
+          </select>
+        </div>
+        <div class="inline-grid-3">
+          <div class="field">
+            <label>Series</label>
+            <input type="number" id="log-series" value="3" min="1" max="20">
+          </div>
+          <div class="field">
+            <label>Reps</label>
+            <input type="number" id="log-reps" value="10" min="1" max="100">
+          </div>
+          <div class="field">
+            <label>Peso (kg)</label>
+            <input type="number" id="log-peso" value="0" min="0" step="0.5">
+          </div>
+        </div>
+        <button class="btn btn-outline" onclick="addSetToSession()">+ Añadir serie</button>
+      </div>
+
+      <div class="card" style="margin-top:1rem;">
+        <div class="card-title">Sesión de hoy — <span id="log-date"></span></div>
+        <div id="session-sets" class="sets-list">
+          <p style="color:var(--muted);font-size:0.85rem;text-align:center;padding:1.5rem 0;">
+            Aún no has añadido series hoy
+          </p>
+        </div>
+        <button class="btn" style="margin-top:1rem;" id="btn-save-session" onclick="saveSession()" disabled>
+          Guardar sesión
+        </button>
+      </div>
+    </div>
+
+    <!-- Last sessions preview -->
+    <div>
+      <div class="card">
+        <div class="card-title">Últimas sesiones</div>
+        <div id="recent-sessions"><div class="spinner"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div id="page-history" class="page">
+  <div class="filters-bar">
+    <div class="field">
+      <label>Grupo Muscular</label>
+      <select id="hist-grupo" onchange="filterHistEjercicios()">
+        <option value="">Todos los grupos</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Ejercicio</label>
+      <select id="hist-ejercicio" onchange="loadHistory()">
+        <option value="">Todos los ejercicios</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Desde</label>
+      <input type="date" id="hist-from" onchange="loadHistory()">
+    </div>
+    <div class="field">
+      <label>Hasta</label>
+      <input type="date" id="hist-to" onchange="loadHistory()">
+    </div>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Grupo</th>
+            <th>Ejercicio</th>
+            <th>Series</th>
+            <th>Reps</th>
+            <th style="text-align:right;">Peso (kg)</th>
+            <th style="text-align:right;">Volumen</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr><td colspan="8" class="empty-state">Cargando…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="page-dashboard" class="page">
+  <div class="filters-bar" style="margin-bottom:1.5rem;">
+    <div class="field">
+      <label>Grupo Muscular</label>
+      <select id="dash-grupo" onchange="filterDashEjercicios()">
+        <option value="">Todos los grupos</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Ejercicio</label>
+      <select id="dash-ejercicio" onchange="updateDashboard()">
+        <option value="">Todos los ejercicios</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-title">Sesiones</div>
+      <div class="kpi-value trend-neutral" id="kpi-sesiones">—</div>
+      <div class="kpi-sub">Días entrenados</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Mejora histórica</div>
+      <div class="kpi-value" id="kpi-historico">—</div>
+      <div class="kpi-sub">Última vs. primera sesión</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Evolución reciente</div>
+      <div class="kpi-value" id="kpi-30d">—</div>
+      <div class="kpi-sub">Últimas 3 sesiones vs. inicio</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-title">Evolución media</div>
+      <div class="kpi-value" id="kpi-90d">—</div>
+      <div class="kpi-sub">Últimas 6 sesiones vs. inicio</div>
+    </div>
+  </div>
+
+  <div class="dash-grid dash-grid-main" style="display:grid;">
+    <div class="card">
+      <div class="card-title" id="chart-title">Evolución de Carga</div>
+      <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Capacidad de Fuerza</div>
+      <div class="stats-list">
+        <div class="stat-row"><span class="stat-label">Carga máxima única</span><span class="stat-value" id="stat-maxpeso">—</span></div>
+        <div class="stat-row"><span class="stat-label">Fuerza máxima (1RM)</span><span class="stat-value" id="stat-1rm" style="color:var(--accent);">—</span></div>
+        <div class="stat-row"><span class="stat-label">Récord volumen serie</span><span class="stat-value" id="stat-maxvol">—</span></div>
+        <div class="stat-row"><span class="stat-label">Total series registradas</span><span class="stat-value" id="stat-series">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:1.5rem;">
+    <div class="card-title" id="vol-chart-title">Volumen Diario</div>
+    <div class="chart-wrap-tall"><canvas id="volumeChart"></canvas></div>
+  </div>
+
+  <div class="dash-grid dash-grid-2" style="display:grid;margin-bottom:1.5rem;">
+    <div class="card">
+      <div class="card-title">Días por Grupo Muscular</div>
+      <div class="chart-wrap"><canvas id="grupoChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Top 5 Ejercicios más frecuentes</div>
+      <div class="chart-wrap"><canvas id="ejercicioChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:2rem;">
+    <div class="card-title" id="tabla-title">Top 5 con Mayor Progreso</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ejercicio</th><th>Grupo</th>
+            <th>Peso inicial</th><th>Peso máximo</th>
+            <th style="text-align:right;">Incremento</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-progreso"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://znsiiyrkgdyccfcmvzfc.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpuc2lpeXJrZ2R5Y2NmY212emZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MDkyMTAsImV4cCI6MjA5NzE4NTIxMH0.c_EBu6YatQ_DEtQnNu9GOsf4Pj9SXnyYHPXmxlMGcfQ';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let allEjercicios = [];
+let sessionSets = []; // pending sets before save
+let isSignUp = false;
+let mainChartInst = null, volChartInst = null, grupoChartInst = null, ejChartInst = null;
+let RAW = []; // dashboard data cache
+
+// ── UTILS ──
+function toast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = 'toast ' + type + ' show';
+  setTimeout(() => el.className = 'toast', 2800);
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('es-ES', { day:'2-digit', month:'2-digit', year:'2-digit' });
+}
+function today() { return new Date().toISOString().split('T')[0]; }
+
+// ── AUTH ──
+function toggleAuth() {
+  isSignUp = !isSignUp;
+  document.getElementById('auth-title').textContent = isSignUp ? 'Crear cuenta' : 'Iniciar sesión';
+  document.getElementById('auth-subtitle').textContent = isSignUp ? 'Únete a Gym Tracker' : 'Accede a tu historial y progreso';
+  document.getElementById('field-name').style.display = isSignUp ? 'flex' : 'none';
+  document.getElementById('auth-btn').textContent = isSignUp ? 'Registrarse' : 'Entrar';
+  document.getElementById('auth-toggle-text').textContent = isSignUp ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?';
+}
+
+async function authSubmit() {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const name = document.getElementById('auth-name').value.trim();
+  const btn = document.getElementById('auth-btn');
+  if (!email || !password) return toast('Rellena email y contraseña', 'error');
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    if (isSignUp) {
+      const { error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+      if (error) throw error;
+      toast('Cuenta creada. Revisa tu email para confirmar.', 'success');
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+  } catch (e) {
+    toast(e.message, 'error');
+    btn.disabled = false; btn.textContent = isSignUp ? 'Registrarse' : 'Entrar';
+  }
+}
+
+async function logout() {
+  await sb.auth.signOut();
+}
+
+// ── SESSION MANAGEMENT ──
+sb.auth.onAuthStateChange(async (event, session) => {
+  currentUser = session?.user ?? null;
+  if (currentUser) {
+    document.getElementById('page-auth').classList.remove('active');
+    document.getElementById('nav-tabs').style.display = 'flex';
+    document.getElementById('btn-logout').style.display = '';
+    document.getElementById('nav-user').textContent = currentUser.email;
+    await loadEjercicios();
+    showPage('log');
+  } else {
+    document.getElementById('page-auth').classList.add('active');
+    document.getElementById('nav-tabs').style.display = 'none';
+    document.getElementById('btn-logout').style.display = 'none';
+    document.getElementById('nav-user').textContent = '';
+    ['log','history','dashboard'].forEach(p => document.getElementById('page-'+p).classList.remove('active'));
+  }
+});
+
+// ── NAVIGATION ──
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  const tabs = document.querySelectorAll('.nav-tab');
+  const map = { log: 0, history: 1, dashboard: 2 };
+  if (map[page] !== undefined) tabs[map[page]].classList.add('active');
+
+  if (page === 'log') { document.getElementById('log-date').textContent = fmtDate(today()); loadRecentSessions(); }
+  if (page === 'history') loadHistory();
+  if (page === 'dashboard') loadDashboard();
+}
+
+// ── EXERCISES ──
+async function loadEjercicios() {
+  const { data } = await sb.from('exercises').select('id, name, muscle_group_id, muscle_groups(name)').order('name');
+  allEjercicios = data || [];
+
+  const grupos = [...new Map(allEjercicios.map(e => [e.muscle_group_id, e.muscle_groups.name])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+
+  ['log-grupo','hist-grupo','dash-grupo'].forEach(id => {
+    const sel = document.getElementById(id);
+    const first = sel.options[0].outerHTML;
+    sel.innerHTML = first;
+    grupos.forEach(([gid, gname]) => {
+      const o = document.createElement('option'); o.value = gid; o.textContent = gname;
+      sel.appendChild(o);
+    });
+  });
+
+  filterEjercicios(); filterHistEjercicios(); filterDashEjercicios();
+}
+
+function populateEjercicioSelect(selId, grupoVal) {
+  const sel = document.getElementById(selId);
+  const first = sel.options[0].outerHTML;
+  sel.innerHTML = first;
+  const filtered = grupoVal ? allEjercicios.filter(e => e.muscle_group_id == grupoVal) : allEjercicios;
+  filtered.sort((a,b) => a.name.localeCompare(b.name)).forEach(e => {
+    const o = document.createElement('option'); o.value = e.id; o.textContent = e.name;
+    sel.appendChild(o);
+  });
+}
+function filterEjercicios() { populateEjercicioSelect('log-ejercicio', document.getElementById('log-grupo').value); }
+function filterHistEjercicios() { populateEjercicioSelect('hist-ejercicio', document.getElementById('hist-grupo').value); loadHistory(); }
+function filterDashEjercicios() { populateEjercicioSelect('dash-ejercicio', document.getElementById('dash-grupo').value); updateDashboard(); }
+
+// ── LOG WORKOUT ──
+function addSetToSession() {
+  const ejId = document.getElementById('log-ejercicio').value;
+  const series = parseInt(document.getElementById('log-series').value);
+  const reps = parseInt(document.getElementById('log-reps').value);
+  const peso = parseFloat(document.getElementById('log-peso').value);
+  if (!ejId) return toast('Selecciona un ejercicio', 'error');
+  if (!reps || reps < 1) return toast('Indica las repeticiones', 'error');
+  const ej = allEjercicios.find(e => e.id == ejId);
+  sessionSets.push({ exercise_id: parseInt(ejId), exercise_name: ej.name, grupo: ej.muscle_groups.name, series, reps, weight_kg: peso });
+  renderSessionSets();
+  toast('Serie añadida', 'success');
+}
+
+function renderSessionSets() {
+  const container = document.getElementById('session-sets');
+  const btn = document.getElementById('btn-save-session');
+  if (sessionSets.length === 0) {
+    container.innerHTML = '<p style="color:var(--muted);font-size:0.85rem;text-align:center;padding:1.5rem 0;">Aún no has añadido series hoy</p>';
+    btn.disabled = true; return;
+  }
+  btn.disabled = false;
+  container.innerHTML = '';
+  sessionSets.forEach((s, i) => {
+    const div = document.createElement('div'); div.className = 'set-item';
+    div.innerHTML = `
+      <div class="set-item-left">
+        <span class="set-item-exercise">${s.exercise_name}</span>
+        <span class="set-item-detail">${s.series} × ${s.reps} reps · ${s.weight_kg} kg</span>
+      </div>
+      <div class="set-item-right">
+        <span class="badge">${s.grupo}</span>
+        <button class="btn-icon" onclick="removeSet(${i})">✕</button>
+      </div>`;
+    container.appendChild(div);
+  });
+}
+
+function removeSet(i) { sessionSets.splice(i, 1); renderSessionSets(); }
+
+async function saveSession() {
+  if (!sessionSets.length) return;
+  const btn = document.getElementById('btn-save-session');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    // Create session
+    const { data: session, error: se } = await sb.from('workout_sessions')
+      .insert({ user_id: currentUser.id, date: today() }).select().single();
+    if (se) throw se;
+
+    // Insert sets
+    const rows = sessionSets.map(s => ({
+      session_id: session.id,
+      exercise_id: s.exercise_id,
+      series: s.series,
+      reps: s.reps,
+      weight_kg: s.weight_kg
+    }));
+    const { error: re } = await sb.from('workout_sets').insert(rows);
+    if (re) throw re;
+
+    sessionSets = [];
+    renderSessionSets();
+    toast('¡Sesión guardada!', 'success');
+    loadRecentSessions();
+  } catch (e) {
+    toast('Error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Guardar sesión';
+  }
+}
+
+async function loadRecentSessions() {
+  const container = document.getElementById('recent-sessions');
+  container.innerHTML = '<div class="spinner"></div>';
+  const { data, error } = await sb.from('workout_log')
+    .select('*').eq('user_id', currentUser.id)
+    .order('date', { ascending: false }).order('set_id').limit(60);
+  if (error || !data?.length) {
+    container.innerHTML = '<p class="empty-state">Sin sesiones registradas aún</p>'; return;
+  }
+  // Group by date
+  const byDate = {};
+  data.forEach(r => { if (!byDate[r.date]) byDate[r.date] = []; byDate[r.date].push(r); });
+  const dates = Object.keys(byDate).slice(0, 5);
+  container.innerHTML = '';
+  dates.forEach(date => {
+    const rows = byDate[date];
+    const ejerciciosList = [...new Set(rows.map(r => r.ejercicio))];
+    const div = document.createElement('div');
+    div.style.cssText = 'padding:0.85rem 0;border-bottom:1px solid var(--border);';
+    div.innerHTML = `
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.4rem;">${fmtDate(date)}</div>
+      <div style="font-size:0.875rem;font-weight:600;">${ejerciciosList.slice(0,3).join(', ')}${ejerciciosList.length > 3 ? ` +${ejerciciosList.length-3}` : ''}</div>
+      <div style="font-size:0.75rem;color:var(--muted);margin-top:0.2rem;">${rows.length} series</div>`;
+    container.appendChild(div);
+  });
+}
+
+// ── HISTORY ──
+async function loadHistory() {
+  if (!currentUser) return;
+  const body = document.getElementById('history-body');
+  body.innerHTML = '<tr><td colspan="8" class="empty-state">Cargando…</td></tr>';
+
+  let q = sb.from('workout_log').select('*').eq('user_id', currentUser.id).order('date', { ascending: false }).order('set_id');
+
+  const grupo = document.getElementById('hist-grupo').value;
+  const ej = document.getElementById('hist-ejercicio').value;
+  const from = document.getElementById('hist-from').value;
+  const to = document.getElementById('hist-to').value;
+
+  if (grupo) {
+    const names = allEjercicios.filter(e => e.muscle_group_id == grupo).map(e => e.name);
+    if (names.length) q = q.in('ejercicio', names);
+  }
+  if (ej) { const ejName = allEjercicios.find(e => e.id == ej)?.name; if (ejName) q = q.eq('ejercicio', ejName); }
+  if (from) q = q.gte('date', from);
+  if (to) q = q.lte('date', to);
+
+  const { data, error } = await q.limit(500);
+  if (error) { body.innerHTML = `<tr><td colspan="8" class="empty-state">Error: ${error.message}</td></tr>`; return; }
+  if (!data?.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state">Sin resultados</td></tr>'; return; }
+
+  body.innerHTML = '';
+  data.forEach(r => {
+    const vol = (r.reps * r.peso * Math.max(1, r.series || 1)).toFixed(0);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${fmtDate(r.date)}</td>
+      <td style="color:var(--muted);">${r.grupo}</td>
+      <td>${r.ejercicio}</td>
+      <td>${r.series}</td>
+      <td>${r.reps}</td>
+      <td style="text-align:right;font-weight:600;">${r.peso}</td>
+      <td style="text-align:right;color:var(--muted);">${vol} kg</td>
+      <td><button class="btn-icon" onclick="deleteSet('${r.set_id}')" title="Eliminar">✕</button></td>`;
+    body.appendChild(tr);
+  });
+}
+
+async function deleteSet(id) {
+  if (!confirm('¿Eliminar esta serie?')) return;
+  const { error } = await sb.from('workout_sets').delete().eq('id', id);
+  if (error) return toast('Error: ' + error.message, 'error');
+  toast('Serie eliminada');
+  loadHistory();
+}
+
+// ── DASHBOARD ──
+async function loadDashboard() {
+  if (!currentUser) return;
+  const { data, error } = await sb.from('workout_log').select('*').eq('user_id', currentUser.id).order('date');
+  if (error) return;
+  RAW = (data || []).map(r => ({ ...r, dia: r.date, grupo: r.grupo, ejercicio: r.ejercicio, series: r.series, reps: r.reps, peso: parseFloat(r.peso) }));
+  buildHistogramas();
+  updateDashboard();
+}
+
+function updateDashboard() {
+  if (!RAW.length) return;
+  const grupoId = document.getElementById('dash-grupo').value;
+  const ejId = document.getElementById('dash-ejercicio').value;
+  const grupoName = grupoId ? allEjercicios.find(e => e.muscle_group_id == grupoId)?.muscle_groups?.name || '' : '';
+  const ejName = ejId ? allEjercicios.find(e => e.id == ejId)?.name || '' : '';
+
+  let data = RAW;
+  if (grupoName) data = data.filter(r => r.grupo === grupoName);
+  if (ejName) data = data.filter(r => r.ejercicio === ejName);
+  if (!data.length) return;
+
+  const fechas = [...new Set(data.map(r => r.dia))].sort();
+  document.getElementById('kpi-sesiones').textContent = fechas.length;
+
+  const sesMap = {};
+  let maxPeso = 0, max1RM = 0, maxVol = 0, totalSeries = 0;
+  data.forEach(r => {
+    if (!sesMap[r.dia]) sesMap[r.dia] = { sum: 0, n: 0 };
+    sesMap[r.dia].sum += r.peso; sesMap[r.dia].n++;
+    totalSeries += r.series;
+    if (r.peso > maxPeso) maxPeso = r.peso;
+    const vol = r.reps * r.peso;
+    if (vol > maxVol) maxVol = vol;
+    const rm = r.reps > 1 ? r.peso * (1 + r.reps / 30) : r.peso;
+    if (rm > max1RM) max1RM = rm;
+  });
+  const pesos = fechas.map(d => sesMap[d] ? sesMap[d].sum / sesMap[d].n : null).filter(v => v !== null);
+  if (pesos.length > 0) {
+    const p0 = pesos[0];
+    renderKPI('kpi-historico', ((pesos[pesos.length - 1] - p0) / p0) * 100);
+    const m3 = pesos.slice(-3).reduce((a, b) => a + b, 0) / pesos.slice(-3).length;
+    renderKPI('kpi-30d', pesos.length >= 2 ? ((m3 - p0) / p0) * 100 : null);
+    const m6 = pesos.slice(-6).reduce((a, b) => a + b, 0) / pesos.slice(-6).length;
+    renderKPI('kpi-90d', pesos.length >= 4 ? ((m6 - p0) / p0) * 100 : null);
+  }
+  document.getElementById('stat-maxpeso').textContent = maxPeso.toFixed(1) + ' kg';
+  document.getElementById('stat-1rm').textContent = max1RM.toFixed(1) + ' kg';
+  document.getElementById('stat-maxvol').textContent = maxVol.toFixed(1) + ' kg';
+  document.getElementById('stat-series').textContent = totalSeries;
+
+  const colors = ['#3b82f6','#06b6d4','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#14b8a6'];
+  const label = ejName || grupoName || 'todos';
+  document.getElementById('chart-title').textContent = ejName ? `Evolución: ${ejName}` : grupoName ? `Progresos en ${grupoName}` : 'Evolución de Carga';
+  document.getElementById('vol-chart-title').textContent = `Volumen Diario — ${label}`;
+
+  const ejercicios = [...new Set(data.map(r => r.ejercicio))];
+  const fmtFechas = fechas.map(f => { const [y,m,d] = f.split('-'); return `${d}/${m}/${String(y).slice(2)}`; });
+
+  // Main chart
+  let mainDs;
+  if (ejName) {
+    const pts = fechas.map(f => { const rows = data.filter(r => r.dia === f); return rows.length ? (rows.reduce((a,r) => a+r.peso,0)/rows.length).toFixed(1) : null; });
+    mainDs = [{ label: ejName, data: pts, borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.06)', borderWidth: 2.5, tension: 0.3, fill: true, pointRadius: 4, spanGaps: true }];
+  } else {
+    mainDs = ejercicios.map((ej, i) => ({
+      label: ej,
+      data: fechas.map(f => { const rows = data.filter(r => r.dia === f && r.ejercicio === ej); return rows.length ? (rows.reduce((a,r) => a+r.peso,0)/rows.length).toFixed(1) : null; }),
+      borderColor: colors[i % colors.length], backgroundColor: 'transparent', borderWidth: 2, tension: 0.3, pointRadius: 3, spanGaps: true
+    }));
+  }
+
+  if (mainChartInst) mainChartInst.destroy();
+  mainChartInst = new Chart(document.getElementById('mainChart').getContext('2d'), {
+    type: 'line', data: { labels: fmtFechas, datasets: mainDs },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: mainDs.length > 1, position: 'top', labels: { color: '#64748b', usePointStyle: true, boxWidth: 6, font: { size: 11 } } } },
+      scales: { x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 11 } } }, y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#64748b', font: { size: 11 } } } }
+    }
+  });
+
+  // Volume chart
+  const volDs = ejercicios.map((ej, i) => ({
+    label: ej, backgroundColor: colors[i % colors.length],
+    data: fechas.map(f => data.filter(r => r.dia === f && r.ejercicio === ej).reduce((s, r) => s + (r.reps * r.peso * Math.max(1, r.series)), 0))
+  }));
+  if (volChartInst) volChartInst.destroy();
+  volChartInst = new Chart(document.getElementById('volumeChart').getContext('2d'), {
+    type: 'bar', data: { labels: fmtFechas, datasets: volDs },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: ejercicios.length > 1 && ejercicios.length <= 8, position: 'top', labels: { color: '#64748b', usePointStyle: true, boxWidth: 6, font: { size: 11 } } },
+        tooltip: { callbacks: { footer: items => `Total: ${items.reduce((s,i) => s+i.parsed.y,0).toLocaleString('es-ES')} kg` } } },
+      scales: { x: { stacked: true, grid: { display: false }, ticks: { color: '#64748b', font: { size: 11 } } }, y: { stacked: true, grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#64748b', font: { size: 11 } } } }
+    }
+  });
+
+  buildTablaProgreso(data, !!ejName || !!grupoName, ejName || grupoName);
+}
+
+function buildHistogramas() {
+  const gruposDias = {}, ejDias = {};
+  RAW.forEach(r => {
+    if (!gruposDias[r.grupo]) gruposDias[r.grupo] = new Set();
+    gruposDias[r.grupo].add(r.dia);
+    if (!ejDias[r.ejercicio]) ejDias[r.ejercicio] = new Set();
+    ejDias[r.ejercicio].add(r.dia);
+  });
+
+  if (grupoChartInst) grupoChartInst.destroy();
+  grupoChartInst = new Chart(document.getElementById('grupoChart').getContext('2d'), {
+    type: 'bar', data: { labels: Object.keys(gruposDias), datasets: [{ data: Object.values(gruposDias).map(s => s.size), backgroundColor: '#bde0fe', borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 11 } } }, y: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#64748b', stepSize: 1 } } }
+    }
+  });
+
+  const topEj = Object.entries(ejDias).map(([k,v]) => [k, v.size]).sort((a,b) => b[1]-a[1]).slice(0,5);
+  if (ejChartInst) ejChartInst.destroy();
+  ejChartInst = new Chart(document.getElementById('ejercicioChart').getContext('2d'), {
+    type: 'bar', data: { labels: topEj.map(e=>e[0]), datasets: [{ data: topEj.map(e=>e[1]), backgroundColor: '#a5b4fc', borderRadius: 4 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: 'rgba(0,0,0,0.04)' }, ticks: { color: '#64748b', stepSize: 1, font: { size: 11 } } }, y: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 11 } } } }
+    }
+  });
+}
+
+function buildTablaProgreso(data, isFiltered, label) {
+  document.getElementById('tabla-title').textContent = isFiltered ? `Progreso histórico — ${label}` : 'Top 5 con Mayor Progreso';
+  const mapa = {};
+  data.forEach(r => {
+    if (!mapa[r.ejercicio]) mapa[r.ejercicio] = { grupo: r.grupo, sesiones: {} };
+    if (!mapa[r.ejercicio].sesiones[r.dia]) mapa[r.ejercicio].sesiones[r.dia] = { sum: 0, n: 0 };
+    mapa[r.ejercicio].sesiones[r.dia].sum += r.peso;
+    mapa[r.ejercicio].sesiones[r.dia].n++;
+  });
+  const rows = [];
+  Object.entries(mapa).forEach(([nombre, ej]) => {
+    const fechas = Object.keys(ej.sesiones).sort();
+    if (fechas.length < 2) return;
+    const ini = ej.sesiones[fechas[0]].sum / ej.sesiones[fechas[0]].n;
+    const fin = ej.sesiones[fechas[fechas.length-1]].sum / ej.sesiones[fechas[fechas.length-1]].n;
+    rows.push({ nombre, grupo: ej.grupo, ini, fin, inc: ((fin-ini)/ini)*100 });
+  });
+  rows.sort((a,b) => b.inc - a.inc);
+  const show = isFiltered ? rows : rows.slice(0,5);
+  const tbody = document.getElementById('tabla-progreso');
+  tbody.innerHTML = '';
+  if (!show.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Sin suficientes datos aún</td></tr>'; return; }
+  show.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.nombre}</td><td style="color:var(--muted)">${r.grupo}</td><td>${r.ini.toFixed(1)} kg</td><td>${r.fin.toFixed(1)} kg</td><td style="text-align:right;font-weight:700;" class="${r.inc>=0?'trend-up':'trend-down'}">${r.inc>=0?'+':''}${r.inc.toFixed(1)}%</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderKPI(id, val) {
+  const el = document.getElementById(id);
+  if (val === null || isNaN(val)) { el.textContent = '—'; el.className = 'kpi-value trend-neutral'; return; }
+  el.textContent = `${val>=0?'+':''}${val.toFixed(1)}%`;
+  el.className = 'kpi-value ' + (val > 0 ? 'trend-up' : val < 0 ? 'trend-down' : 'trend-neutral');
+}
+</script>
+</body>
+</html>
